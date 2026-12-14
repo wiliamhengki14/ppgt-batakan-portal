@@ -73,7 +73,7 @@ export default function MemberLayout({
         {
             key: 'jadwal' as ActiveMenuKey,
             label: 'Jadwal Ibadah & Roster',
-            href: '#jadwal',
+            href: route('member.schedules.index'),
             icon: CalendarDays,
         },
         {
