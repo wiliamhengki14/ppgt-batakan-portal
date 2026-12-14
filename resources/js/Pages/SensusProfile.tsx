@@ -6,6 +6,7 @@ import InputError from '@/Components/InputError';
 import Input from '@/Components/ui/Input/Input';
 import { IUser, PpgtProfile } from '@/types/user';
 import {
+    AlertCircle,
     ArrowLeftRight,
     BadgeCheck,
     Bell,
@@ -419,6 +420,27 @@ export default function SensusProfile({ profile }: Props) {
             `}</style>
 
             <main className="flex-1 p-4 lg:p-0 max-w-[1280px] w-full mx-auto space-y-6 overflow-x-clip pb-10">
+                {profile?.verification_status === 'rejected' && (
+                    <div
+                        role="alert"
+                        className="rounded-2xl border border-rose-200 bg-rose-50 p-4 sm:p-5 shadow-xs flex items-start gap-3.5"
+                    >
+                        <div className="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">
+                            <AlertCircle className="w-5 h-5" />
+                        </div>
+                        <div className="space-y-1">
+                            <p className="text-xs font-bold uppercase tracking-wider text-rose-700">
+                                Sensus Perlu Revisi — Catatan Pengurus BPH
+                            </p>
+                            <p className="text-sm font-semibold text-slate-900">
+                                {profile.rejection_note || 'Mohon periksa kembali dan perbarui data sensus Anda.'}
+                            </p>
+                            <p className="text-xs text-rose-700">
+                                Setelah memperbaiki formulir di bawah, klik <strong>Simpan Perubahan</strong> untuk mengajukan verifikasi ulang.
+                            </p>
+                        </div>
+                    </div>
+                )}
 
                 {/* ==================== 2. STATS & SENSUS HEALTH OVERVIEW (FR-10) ==================== */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
@@ -457,9 +479,17 @@ export default function SensusProfile({ profile }: Props) {
                                 )}
                             </div>
                         </div>
-                        <div className="text-xs text-emerald-700 font-medium border-t w-full mt-3 pt-2">
+                        <div
+                            className={`text-xs font-medium border-t w-full mt-3 pt-2 ${
+                                profile?.verification_status === 'rejected'
+                                    ? 'text-rose-700'
+                                    : profile?.verification_status === 'pending'
+                                    ? 'text-amber-700'
+                                    : 'text-emerald-700'
+                            }`}
+                        >
                             {profile?.verification_status === 'approved'
-                                ? 'Diperiksa Majelis Jemaat'
+                                ? 'Disetujui Pengurus BPH'
                                 : profile?.verification_status === 'pending'
                                 ? 'Dalam Antrean Pengurus'
                                 : profile?.verification_status === 'rejected'

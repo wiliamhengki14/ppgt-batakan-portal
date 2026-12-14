@@ -91,6 +91,7 @@ class MemberDashboardController extends Controller
 
         // Reset verification status and duty eligibility on profile changes
         $validated['verification_status'] = 'pending';
+        $validated['rejection_note'] = null;
         $validated['verified_by'] = null;
         $validated['verified_at'] = null;
         $user->update(['is_eligible_for_duty' => false]);
