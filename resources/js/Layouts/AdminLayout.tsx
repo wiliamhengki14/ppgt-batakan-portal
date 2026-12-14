@@ -65,13 +65,13 @@ export default function MemberLayout({
         {
             key: 'sensus' as ActiveMenuKey,
             label: 'Sensus Profil',
-            href: route('sensus'),
+            href: route('admin.sensus'),
             icon: UserCheck,
         },
         {
             key: 'jadwal' as ActiveMenuKey,
             label: 'Jadwal Ibadah & Roster',
-            href: '#jadwal',
+            href: route('admin.schedules.index'),
             icon: CalendarDays,
         },
         {

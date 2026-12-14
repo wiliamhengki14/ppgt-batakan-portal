@@ -1,6 +1,13 @@
 import { useState, useEffect } from 'react';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage, usePoll } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
+import {
+    WorshipScheduleRecord,
+    formatTimeShort,
+    getConfirmationMeta,
+    getRoleLabel,
+    parseScheduleDate,
+} from '@/lib/scheduleHelpers';
 import {
     Users,
     PieChart,
@@ -69,6 +76,7 @@ interface PendingItem {
 interface AdminDashboardProps {
     user?: DashboardStats;
     stats?: DashboardStats;
+    nearestSchedule?: WorshipScheduleRecord | null;
     pending_verification?: ProfileItem[];
     pending_verifications?: ProfileItem[];
 }
@@ -101,9 +109,16 @@ export default function AdminDashboard(props: AdminDashboardProps) {
         role: 'admin',
     };
 
-    // State untuk Fair Shuffle Modal
+    // Real-time polling status konfirmasi petugas & statistik antrean
+    usePoll(5000, {
+        only: ['nearestSchedule', 'stats'],
+    });
+
+    // State untuk Fair Shuffle Modal & Reshuffle
     const [isShuffleModalOpen, setIsShuffleModalOpen] = useState(false);
     const [isShuffleSuccess, setIsShuffleSuccess] = useState(false);
+    const [isRunningShuffle, setIsRunningShuffle] = useState(false);
+    const [reshufflingSlotId, setReshufflingSlotId] = useState<number | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
 
     // Hitung persentase untuk visualisasi data
@@ -179,11 +194,40 @@ export default function AdminDashboard(props: AdminDashboardProps) {
         : (stats.count_pending && stats.count_pending > 0 ? samplePendingList : []);
 
     const handleApplyShuffle = () => {
-        setIsShuffleSuccess(true);
-        setTimeout(() => {
-            setIsShuffleSuccess(false);
-            setIsShuffleModalOpen(false);
-        }, 1500);
+        if (!props.nearestSchedule) {
+            return;
+        }
+        setIsRunningShuffle(true);
+        router.post(
+            route('admin.schedules.fair-shuffle', props.nearestSchedule.id),
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setIsShuffleSuccess(true);
+                    setTimeout(() => {
+                        setIsShuffleSuccess(false);
+                        setIsShuffleModalOpen(false);
+                    }, 1200);
+                },
+                onFinish: () => setIsRunningShuffle(false),
+            }
+        );
+    };
+
+    const handleReshuffleSlot = (scheduleId: number, rosterId: number) => {
+        setReshufflingSlotId(rosterId);
+        router.patch(
+            route('admin.schedules.rosters.reshuffle', {
+                worshipSchedule: scheduleId,
+                scheduleRoster: rosterId,
+            }),
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setReshufflingSlotId(null),
+            }
+        );
     };
 
     // Filter pending items dengan quick search jika ada input pencarian
@@ -416,7 +460,7 @@ export default function AdminDashboard(props: AdminDashboardProps) {
                         {/* Quick Action Buttons */}
                         <div className="flex flex-wrap items-center gap-2.5">
                             <Link
-                                href={route('sensus')}
+                                href={route('admin.sensus')}
                                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-[#0058bd] text-xs font-bold hover:bg-slate-100 shadow-sm transition-transform active:scale-95 whitespace-nowrap"
                             >
                                 <Hourglass className="size-4 text-amber-500 shrink-0" />
@@ -581,7 +625,7 @@ export default function AdminDashboard(props: AdminDashboardProps) {
                                     </div>
                                 </div>
                                 <Link
-                                    href={route('sensus')}
+                                    href={route('admin.sensus')}
                                     className="text-xs font-bold text-[#0058bd] hover:underline flex items-center gap-1 shrink-0"
                                 >
                                     <span>Lihat Semua</span>
@@ -658,14 +702,14 @@ export default function AdminDashboard(props: AdminDashboardProps) {
                                                     <td className="px-5 py-3.5 text-right whitespace-nowrap">
                                                         <div className="inline-flex items-center justify-end gap-1.5 shrink-0">
                                                             <Link
-                                                                href={route('sensus')}
+                                                                href={route('admin.sensus')}
                                                                 className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[12px] font-semibold shadow-xs transition-colors flex items-center gap-1 whitespace-nowrap"
                                                             >
                                                                 <Check className="size-3.5 shrink-0" />
                                                                 <span>Approve</span>
                                                             </Link>
                                                             <Link
-                                                                href={route('sensus')}
+                                                                href={route('admin.sensus')}
                                                                 className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 transition-colors shrink-0"
                                                                 title="Periksa Berkas"
                                                             >
@@ -695,98 +739,157 @@ export default function AdminDashboard(props: AdminDashboardProps) {
                             </div>
                         </div>
 
-                        {/* WIDGET 2: Status Penjadwalan & Algoritma Fair-Shuffle Roster */}
+                        {/* WIDGET 2: Status Penjadwalan & Konfirmasi Petugas Real-Time */}
                         <div className="reveal-on-scroll reveal-delay-200 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-all duration-300 space-y-5">
                             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                                 <div className="flex items-center gap-2.5">
-                                    <div className="p-2 rounded-xl bg-purple-50 text-purple-700">
+                                    <div className="p-2 rounded-xl bg-blue-50 text-[#0058bd]">
                                         <SlidersHorizontal className="size-5" />
                                     </div>
                                     <div>
                                         <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                                            Status Penjadwalan & Algoritma Fair-Shuffle
+                                            Status Konfirmasi Pelayan Ibadah Terdekat
                                         </h2>
                                         <p className="text-xs text-slate-500">
-                                            Optimasi penugasan anggota berdasarkan rotasi merata dan kesiapan talenta
+                                            Pemantauan real-time kehadiran petugas (kuning: menunggu, hijau: siap, merah: berhalangan)
                                         </p>
                                     </div>
                                 </div>
-                                <div className="inline-flex items-center gap-2 self-start sm:self-auto px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 shrink-0">
-                                    <Calendar className="size-4 text-[#0058bd]" />
-                                    <span>Minggu, 23 Maret 2025</span>
-                                </div>
-                            </div>
-
-                            {/* Duty Slot Cards Grid */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                                {/* Slot 1: Liturgis */}
-                                <div className="reveal-on-scroll reveal-delay-100 p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2 hover:border-blue-300 hover:shadow-xs transition-all">
-                                    <div className="flex items-center justify-between gap-2 text-xs">
-                                        <span className="font-bold text-slate-600 truncate">Liturgis</span>
-                                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap shrink-0">
-                                            Terkonfirmasi
-                                        </span>
-                                    </div>
-                                    <div className="font-semibold text-slate-900 text-[13px] truncate">Daniel K. Toding</div>
-                                    <div className="text-[11px] text-slate-400 truncate">Total Tugas: 2x • Sektor II</div>
-                                </div>
-
-                                {/* Slot 2: Pemusik */}
-                                <div className="reveal-on-scroll reveal-delay-200 p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2 hover:border-blue-300 hover:shadow-xs transition-all">
-                                    <div className="flex items-center justify-between gap-2 text-xs">
-                                        <span className="font-bold text-slate-600 truncate">Pemusik (Keyboard)</span>
-                                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap shrink-0">
-                                            Terkonfirmasi
-                                        </span>
-                                    </div>
-                                    <div className="font-semibold text-slate-900 text-[13px] truncate">Samuel Patandung</div>
-                                    <div className="text-[11px] text-slate-400 truncate">Total Tugas: 3x • Sektor I</div>
-                                </div>
-
-                                {/* Slot 3: Singer */}
-                                <div className="reveal-on-scroll reveal-delay-300 p-3.5 rounded-xl bg-amber-50/50 border border-amber-200 space-y-2 hover:border-amber-300 hover:shadow-xs transition-all">
-                                    <div className="flex items-center justify-between gap-2 text-xs">
-                                        <span className="font-bold text-amber-800 truncate">Singer (2 Orang)</span>
-                                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 whitespace-nowrap shrink-0">
-                                            Perlu Konfirmasi
-                                        </span>
-                                    </div>
-                                    <div className="font-semibold text-slate-900 text-[13px] truncate">Hana P. & Maria K.</div>
-                                    <div className="text-[11px] text-amber-700 truncate">Terkirim WA Notifikasi (2j lalu)</div>
-                                </div>
-
-                                {/* Slot 4: Kolektan */}
-                                <div className="reveal-on-scroll reveal-delay-400 p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2 hover:border-blue-300 hover:shadow-xs transition-all">
-                                    <div className="flex items-center justify-between gap-2 text-xs">
-                                        <span className="font-bold text-slate-600 truncate">Kolektan / Warta</span>
-                                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap shrink-0">
-                                            Siap
-                                        </span>
-                                    </div>
-                                    <div className="font-semibold text-slate-900 text-[13px] truncate">Lukas B. & Ruth T.</div>
-                                    <div className="text-[11px] text-slate-400 truncate">Total Tugas: 1x • Sektor III</div>
-                                </div>
-                            </div>
-
-                            {/* Bottom Audit & Fairness Indicator */}
-                            <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                                <div className="flex items-center gap-2 text-[#0058bd] font-medium">
-                                    <Sparkles className="size-4 shrink-0" />
-                                    <span>
-                                        Algoritma memprioritaskan {stats.is_eligible ?? 18} anggota siap tugas dengan riwayat penugasan terendah.
-                                    </span>
-                                </div>
-                                <div className="flex items-center gap-2 font-semibold text-slate-600 shrink-0">
-                                    <span className="whitespace-nowrap">Indeks Keadilan: 94.2%</span>
-                                    <button
-                                        type="button"
-                                        onClick={() => setIsShuffleModalOpen(true)}
-                                        className="text-[#0058bd] hover:underline font-bold cursor-pointer whitespace-nowrap"
+                                {props.nearestSchedule ? (
+                                    <Link
+                                        href={route('admin.schedules.index')}
+                                        className="inline-flex items-center gap-2 self-start sm:self-auto px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-200 text-xs font-semibold text-slate-700 shrink-0"
                                     >
-                                        Audit Roster
-                                    </button>
-                                </div>
+                                        <Calendar className="size-4 text-[#0058bd]" />
+                                        <span>
+                                            {parseScheduleDate(props.nearestSchedule.event_date).shortDate} •{' '}
+                                            {formatTimeShort(props.nearestSchedule.start_time)} WITA
+                                        </span>
+                                    </Link>
+                                ) : (
+                                    <Link
+                                        href={route('admin.schedules.index')}
+                                        className="text-xs font-bold text-[#0058bd] hover:underline flex items-center gap-1 shrink-0"
+                                    >
+                                        <span>Kelola Jadwal</span>
+                                        <ArrowRight className="size-3.5" />
+                                    </Link>
+                                )}
                             </div>
+
+                            {props.nearestSchedule ? (() => {
+                                const rosters = props.nearestSchedule.schedule_rosters || [];
+                                const declinedCount = rosters.filter((r) => r.confirmation_status === 'declined').length;
+
+                                return (
+                                    <>
+                                        {rosters.length > 0 ? (
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                                {rosters.map((roster) => {
+                                                    const meta = getConfirmationMeta(roster.confirmation_status);
+                                                    const personName = roster.user?.name || roster.custom_name || 'Kursi Kosong';
+
+                                                    return (
+                                                        <div
+                                                            key={roster.id}
+                                                            className={`p-3.5 rounded-xl border space-y-1.5 transition-all ${meta.cardClasses}`}
+                                                        >
+                                                            <div className="flex items-center justify-between gap-2 text-xs">
+                                                                <span className="font-bold text-slate-700 truncate">
+                                                                    {getRoleLabel(roster.role_name)}
+                                                                </span>
+                                                                <span
+                                                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${meta.badgeClasses}`}
+                                                                >
+                                                                    <span className={`size-1.5 rounded-full ${meta.dotClass}`} />
+                                                                    <span>{meta.label}</span>
+                                                                </span>
+                                                            </div>
+                                                            <div className="font-semibold text-slate-900 text-[13px] truncate">
+                                                                {personName}
+                                                            </div>
+                                                            {roster.confirmation_status === 'declined' ? (
+                                                                <div className="space-y-1.5 pt-0.5">
+                                                                    {roster.notes && (
+                                                                        <div className="text-[11px] text-rose-700 truncate" title={roster.notes}>
+                                                                            Alasan: {roster.notes}
+                                                                        </div>
+                                                                    )}
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={reshufflingSlotId === roster.id}
+                                                                        onClick={() =>
+                                                                            handleReshuffleSlot(
+                                                                                props.nearestSchedule!.id,
+                                                                                roster.id
+                                                                            )
+                                                                        }
+                                                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-[10px] font-bold transition-colors cursor-pointer"
+                                                                    >
+                                                                        <Shuffle className="size-3" />
+                                                                        <span>
+                                                                            {reshufflingSlotId === roster.id
+                                                                                ? 'Mengacak...'
+                                                                                : 'Acak Ulang 1 Slot'}
+                                                                        </span>
+                                                                    </button>
+                                                                </div>
+                                                            ) : (
+                                                                <div className="text-[11px] text-slate-500 truncate">
+                                                                    {props.nearestSchedule?.title}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        ) : (
+                                            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
+                                                Jadwal <strong>{props.nearestSchedule.title}</strong> belum memiliki petugas roster.
+                                            </div>
+                                        )}
+
+                                        <div
+                                            className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+                                                declinedCount > 0
+                                                    ? 'bg-rose-50 border-rose-200 text-rose-800'
+                                                    : 'bg-blue-50/70 border-blue-100 text-[#0058bd]'
+                                            }`}
+                                        >
+                                            <div className="flex items-center gap-2 font-medium">
+                                                {declinedCount > 0 ? (
+                                                    <>
+                                                        <AlertCircle className="size-4 shrink-0 text-rose-600" />
+                                                        <span>
+                                                            Peringatan: Ada <strong>{declinedCount}</strong> kursi tugas yang berhalangan dan perlu pengganti!
+                                                        </span>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <Sparkles className="size-4 shrink-0" />
+                                                        <span>
+                                                            {stats.is_eligible ?? 0} anggota siap tugas tersedia dalam antrean Fair-Shuffle.
+                                                        </span>
+                                                    </>
+                                                )}
+                                            </div>
+                                            <Link
+                                                href={route('admin.schedules.index')}
+                                                className="font-bold hover:underline shrink-0"
+                                            >
+                                                Lihat Detail Jadwal
+                                            </Link>
+                                        </div>
+                                    </>
+                                );
+                            })() : (
+                                <div className="p-5 rounded-xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-500">
+                                    Belum ada jadwal ibadah mendatang.{' '}
+                                    <Link href={route('admin.schedules.index')} className="text-[#0058bd] font-bold hover:underline">
+                                        Buat jadwal sekarang
+                                    </Link>
+                                </div>
+                            )}
                         </div>
                     </div>
 
@@ -1001,7 +1104,7 @@ export default function AdminDashboard(props: AdminDashboardProps) {
 
                         <div className="space-y-3 text-xs text-slate-600">
                             <p>
-                                Algoritma menganalisis {stats.count_user ?? 148} anggota PPGT Jemaat Batakan dengan parameter:
+                                Algoritma menganalisis {stats.count_user ?? 0} anggota PPGT Jemaat Batakan dengan kriteria:
                             </p>
                             <ul className="list-disc pl-5 space-y-1">
                                 <li>
@@ -1011,46 +1114,72 @@ export default function AdminDashboard(props: AdminDashboardProps) {
                                     Kesiapan Pelayanan ={' '}
                                     <strong className="text-emerald-700">is_eligible_for_duty = true</strong> ({stats.is_eligible ?? 0} anggota)
                                 </li>
-                                <li>Urutan prioritas: Jumlah penugasan terendah sepanjang semester berjalan.</li>
+                                <li>Diurutkan dari frekuensi tugas terendah (<code>withCount</code>) &amp; tanpa duplikasi peran.</li>
                             </ul>
                         </div>
 
-                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                            <div className="flex justify-between text-xs font-semibold text-slate-700">
-                                <span>Kandidat Roster Ibadah Minggu Depan</span>
-                                <span className="text-emerald-600">4 Posisi Terpenuhi</span>
+                        {props.nearestSchedule ? (
+                            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                                <div className="flex justify-between text-xs font-semibold text-slate-700">
+                                    <span className="truncate">{props.nearestSchedule.title}</span>
+                                    <span className="text-[#0058bd] shrink-0">
+                                        {parseScheduleDate(props.nearestSchedule.event_date).shortDate}
+                                    </span>
+                                </div>
+                                <div className="text-[11px] text-slate-600 bg-white p-2.5 rounded-lg border border-slate-200 space-y-1">
+                                    {(props.nearestSchedule.schedule_rosters || []).length > 0 ? (
+                                        (props.nearestSchedule.schedule_rosters || []).map((r) => (
+                                            <div key={r.id} className="flex justify-between">
+                                                <span className="font-semibold">{getRoleLabel(r.role_name)}</span>
+                                                <span>{r.user?.name || r.custom_name || '-'}</span>
+                                            </div>
+                                        ))
+                                    ) : (
+                                        <span className="text-slate-400 italic">
+                                            Belum ada petugas. Klik tombol di bawah untuk mengacak otomatis.
+                                        </span>
+                                    )}
+                                </div>
                             </div>
-                            <div className="text-[11px] text-slate-600 font-mono bg-white p-2.5 rounded-lg border border-slate-200 space-y-1">
-                                <div>[1] Liturgis : Yonathan P. (duty: 0x)</div>
-                                <div>[2] Pemusik : Gloria T. (duty: 1x)</div>
-                                <div>[3] Singer : Martha R. & David B. (duty: 1x)</div>
-                                <div>[4] Kolektan : Kevin S. & Debora K. (duty: 0x)</div>
+                        ) : (
+                            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
+                                Belum ada jadwal ibadah mendatang. Buat jadwal terlebih dahulu di menu Jadwal Ibadah &amp; Roster.
                             </div>
-                        </div>
+                        )}
 
                         {isShuffleSuccess && (
                             <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
                                 <CheckCircle2 className="size-4 shrink-0" />
-                                <span>Roster berhasil digenerate dan dijadwalkan! Notifikasi siap dikirim.</span>
+                                <span>Roster berhasil digenerate dan disimpan dari algoritma Fair-Shuffle!</span>
                             </div>
                         )}
 
                         <div className="flex justify-end gap-2 pt-2">
                             <button
                                 type="button"
-                                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100 transition-colors"
+                                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100 transition-colors cursor-pointer"
                                 onClick={() => setIsShuffleModalOpen(false)}
                             >
                                 Tutup
                             </button>
-                            <button
-                                type="button"
-                                className="px-4 py-2 rounded-xl bg-[#0058bd] text-white text-xs font-bold hover:bg-blue-700 shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer"
-                                onClick={handleApplyShuffle}
-                            >
-                                <Send className="size-3.5" />
-                                <span>Terapkan & Kirim Notifikasi WA</span>
-                            </button>
+                            {props.nearestSchedule ? (
+                                <button
+                                    type="button"
+                                    disabled={isRunningShuffle}
+                                    className="px-4 py-2 rounded-xl bg-[#0058bd] text-white text-xs font-bold hover:bg-blue-700 disabled:opacity-50 shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer"
+                                    onClick={handleApplyShuffle}
+                                >
+                                    <Shuffle className="size-3.5" />
+                                    <span>{isRunningShuffle ? 'Mengacak...' : 'Acak Pelayan Otomatis'}</span>
+                                </button>
+                            ) : (
+                                <Link
+                                    href={route('admin.schedules.index')}
+                                    className="px-4 py-2 rounded-xl bg-[#0058bd] text-white text-xs font-bold hover:bg-blue-700 shadow-sm flex items-center gap-1.5 transition-colors"
+                                >
+                                    <span>Buka Jadwal Ibadah</span>
+                                </Link>
+                            )}
                         </div>
                     </div>
                 </div>
