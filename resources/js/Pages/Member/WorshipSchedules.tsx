@@ -3,6 +3,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import MemberLayout from '@/Layouts/MemberLayout';
 import Input from '@/Components/ui/Input/Input';
 import DeclineDutyModal from '@/Components/DeclineDutyModal';
+import { useScrollReveal } from '@/hooks/useScrollReveal';
 import { IUser } from '@/types/user';
 import {
     ScheduleRosterItem,
@@ -170,6 +171,15 @@ export default function MemberWorshipSchedules({
         applyServerFilters('all', 'all', '');
     };
 
+    useScrollReveal([
+        activeTab,
+        categoryFilter,
+        sectorFilter,
+        searchQuery,
+        upcomingSchedules.length,
+        pastSchedules.length,
+    ]);
+
     const TopNavBar = (
         <header className="flex items-center justify-between w-full px-4 lg:px-8 h-16 bg-white border-b border-slate-200 shadow-xs">
             <div className="flex items-center gap-3">
@@ -244,17 +254,23 @@ export default function MemberWorshipSchedules({
         </header>
     );
 
-    const renderScheduleCard = (schedule: WorshipScheduleRecord, isUpcoming: boolean) => {
+    const renderScheduleCard = (
+        schedule: WorshipScheduleRecord,
+        isUpcoming: boolean,
+        index = 0,
+    ) => {
         const dateMeta = parseScheduleDate(schedule.event_date);
         const categoryMeta = getCategoryMeta(schedule.category);
         const timeFormatted = formatTimeShort(schedule.start_time);
         const isNearest = isUpcoming && schedule.id === nextUpcomingId;
         const rosters = schedule.schedule_rosters || [];
+        const delayClasses = ['reveal-delay-100', 'reveal-delay-200', 'reveal-delay-300'];
+        const delayClass = delayClasses[index % delayClasses.length];
 
         return (
             <article
                 key={schedule.id}
-                className={`bg-white rounded-2xl border p-5 sm:p-6 shadow-xs transition-all duration-200 ${
+                className={`reveal-on-scroll ${delayClass} bg-white rounded-2xl border p-5 sm:p-6 shadow-xs transition-all duration-200 ${
                     isNearest
                         ? 'border-blue-200 ring-1 ring-[#3A86FF]/15'
                         : 'border-slate-200 hover:border-blue-200'
@@ -456,7 +472,7 @@ export default function MemberWorshipSchedules({
 
             <div className="space-y-6 pb-10 max-w-7xl mx-auto">
                 {/* Header Ringkas */}
-                <section className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <section className="reveal-on-scroll bg-white rounded-2xl border border-slate-200 shadow-xs p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex items-start gap-3.5">
                         <div className="w-11 h-11 rounded-xl bg-[#3A86FF] text-white flex items-center justify-center shrink-0 shadow-md shadow-blue-500/20">
                             <CalendarDays className="w-5 h-5" />
@@ -484,7 +500,7 @@ export default function MemberWorshipSchedules({
 
                 {/* Tugas Pelayanan Anda (Quick Confirmation) */}
                 {myUpcomingDuties.length > 0 && (
-                    <section className="bg-white rounded-2xl border border-blue-200 shadow-xs p-5 space-y-3">
+                    <section className="reveal-on-scroll reveal-delay-100 bg-white rounded-2xl border border-blue-200 shadow-xs p-5 space-y-3">
                         <div className="flex items-center justify-between gap-2">
                             <h3 className="text-sm sm:text-base font-bold text-slate-900">
                                 Konfirmasi Kehadiran Tugas Anda
@@ -569,7 +585,7 @@ export default function MemberWorshipSchedules({
                 )}
 
                 {/* Mobile Search */}
-                <div className="sm:hidden bg-white p-3 rounded-2xl border border-slate-200 shadow-xs">
+                <div className="reveal-on-scroll reveal-delay-100 sm:hidden bg-white p-3 rounded-2xl border border-slate-200 shadow-xs">
                     <Input
                         id="member-schedule-search-mobile"
                         name="search_mobile"
@@ -582,7 +598,7 @@ export default function MemberWorshipSchedules({
                 </div>
 
                 {/* Tab & Filter */}
-                <section className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <section className="reveal-on-scroll reveal-delay-100 bg-white rounded-2xl border border-slate-200 shadow-xs p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div
                         className="inline-flex flex-wrap items-center gap-1.5 bg-[#f8f9ff] p-1 rounded-xl border border-slate-200/80"
                         role="tablist"
@@ -691,12 +707,12 @@ export default function MemberWorshipSchedules({
 
                         {upcomingSchedules.length > 0 ? (
                             <div className="space-y-4">
-                                {upcomingSchedules.map((schedule) =>
-                                    renderScheduleCard(schedule, true)
+                                {upcomingSchedules.map((schedule, index) =>
+                                    renderScheduleCard(schedule, true, index)
                                 )}
                             </div>
                         ) : (
-                            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center">
+                            <div className="reveal-on-scroll reveal-delay-100 bg-white rounded-2xl border border-slate-200 p-8 text-center">
                                 <CalendarDays className="w-10 h-10 text-slate-300 mx-auto mb-2" />
                                 <p className="text-sm font-bold text-slate-800">
                                     Belum ada jadwal ibadah mendatang
@@ -723,12 +739,12 @@ export default function MemberWorshipSchedules({
 
                         {pastSchedules.length > 0 ? (
                             <div className="space-y-4">
-                                {pastSchedules.map((schedule) =>
-                                    renderScheduleCard(schedule, false)
+                                {pastSchedules.map((schedule, index) =>
+                                    renderScheduleCard(schedule, false, index)
                                 )}
                             </div>
                         ) : (
-                            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center">
+                            <div className="reveal-on-scroll reveal-delay-100 bg-white rounded-2xl border border-slate-200 p-8 text-center">
                                 <Users className="w-10 h-10 text-slate-300 mx-auto mb-2" />
                                 <p className="text-sm font-bold text-slate-800">
                                     Belum ada riwayat ibadah terlaksana
