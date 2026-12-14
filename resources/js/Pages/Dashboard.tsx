@@ -1,11 +1,22 @@
-import { Head, Link, usePage } from '@inertiajs/react';
-import { useEffect } from 'react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { useEffect, useRef, useState } from 'react';
 import MemberLayout from '@/Layouts/MemberLayout';
 import Button from '@/Components/ui/Button/Button';
 import Input from '@/Components/ui/Input/Input';
+import DeclineDutyModal from '@/Components/DeclineDutyModal';
 import { IUser, PpgtProfile } from '@/types/user';
 import {
-    ArrowLeftRight,
+    ScheduleRosterItem,
+    WorshipScheduleRecord,
+    formatTimeShort,
+    getCategoryMeta,
+    getConfirmationMeta,
+    getCountdownLabel,
+    getRoleLabel,
+    parseScheduleDate,
+} from '@/lib/scheduleHelpers';
+import {
+    AlertCircle,
     ArrowRight,
     BadgeCheck,
     Bell,
@@ -17,7 +28,6 @@ import {
     Download,
     Eye,
     HeartHandshake,
-    Home,
     Images,
     MapPin,
     Megaphone,
@@ -30,32 +40,77 @@ import {
     UsersRound,
     Video,
     Wallet,
+    XCircle,
 } from 'lucide-react';
-import SensusProfile from './SensusProfile';
 
 interface IndexProps {
     user?: IUser;
     profile: PpgtProfile | null;
     count_user: number;
+    upcomingDuties?: ScheduleRosterItem[];
+    upcomingSchedules?: WorshipScheduleRecord[];
     stats: {
         lokal_ppgt: number;
         perantau_ppgt: number;
         new_member: number;
-    }
+    };
 }
 
 export default function Dashboard(props: IndexProps) {
-    const { profile, count_user, stats, user } = props;
+    const {
+        profile,
+        count_user,
+        stats,
+        user,
+        upcomingDuties = [],
+        upcomingSchedules = [],
+    } = props;
     const { auth } = usePage().props as unknown as { auth: { user: IUser } };
     const currentUser =
         props.user && typeof props.user === 'object' && props.user.name
             ? props.user
             : auth?.user || {
+                id: 0,
                 name: "Samuel Tandilangi'",
                 email: 'samuel@example.com',
                 phone_number: '08123456789',
                 role: 'ppgt_member',
             };
+
+    const [confirmingDutyId, setConfirmingDutyId] = useState<number | null>(null);
+    const [declineTarget, setDeclineTarget] = useState<ScheduleRosterItem | null>(null);
+    const [toast, setToast] = useState<{ show: boolean; message: string }>({
+        show: false,
+        message: '',
+    });
+    const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const showToast = (message: string) => {
+        if (toastTimerRef.current) {
+            clearTimeout(toastTimerRef.current);
+        }
+        setToast({ show: true, message });
+        toastTimerRef.current = setTimeout(() => {
+            setToast((prev) => ({ ...prev, show: false }));
+        }, 3500);
+    };
+
+    const handleConfirmDuty = (roster: ScheduleRosterItem) => {
+        setConfirmingDutyId(roster.id);
+        router.patch(
+            route('member.roster.confirm', roster.id),
+            {},
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    showToast('Terima kasih! Kehadiran tugas pelayanan Anda telah dikonfirmasi.');
+                },
+                onFinish: () => setConfirmingDutyId(null),
+            }
+        );
+    };
+
+    const primaryDuty = upcomingDuties.length > 0 ? upcomingDuties[0] : null;
 
     // Format tanggal dan waktu saat ini (WITA / Waktu Sekarang)
     const now = new Date();
@@ -150,7 +205,7 @@ export default function Dashboard(props: IndexProps) {
             clearTimeout(timer);
             observer.disconnect();
         };
-    }, []);
+    }, [upcomingDuties.length, upcomingSchedules.length]);
 
     // Header Navbar Atas (TopNavBar)
     const TopNavBar = (
@@ -197,20 +252,25 @@ export default function Dashboard(props: IndexProps) {
                 </button>
 
                 {/* Badge Status Verifikasi Sensus */}
-                {profile?.verification_status === 'pending' ? (
-                    <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-200 text-blue-500 border border-blue-300 text-xs font-semibold">
-                        <BadgeCheck className="w-4 h-4 text-blue-600" />
-                        <span>Verifikasi Belum Disetujui</span>
-                    </div>
-                ) : !profile?.verification_status ? (
-                    <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-200 text-blue-500 border border-blue-300 text-xs font-semibold">
-                        <BadgeCheck className="w-4 h-4 text-blue-600" />
-                        <span>Status belum ada</span>
-                    </div>
-                ): (
+                {profile?.verification_status === 'approved' ? (
                     <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold">
                         <BadgeCheck className="w-4 h-4 text-emerald-600" />
                         <span>Verifikasi Disetujui</span>
+                    </div>
+                ) : profile?.verification_status === 'rejected' ? (
+                    <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold">
+                        <AlertCircle className="w-4 h-4 text-rose-600" />
+                        <span>Perlu Revisi Sensus</span>
+                    </div>
+                ) : profile?.verification_status === 'pending' ? (
+                    <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold">
+                        <BadgeCheck className="w-4 h-4 text-blue-600" />
+                        <span>Verifikasi Menunggu</span>
+                    </div>
+                ) : (
+                    <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-xs font-semibold">
+                        <BadgeCheck className="w-4 h-4 text-slate-500" />
+                        <span>Belum Mengisi Sensus</span>
                     </div>
                 )}
 
@@ -333,56 +393,159 @@ export default function Dashboard(props: IndexProps) {
             `}</style>
 
             <div className="space-y-6 pb-10 w-full overflow-x-clip">
-                {/* 1. BANNER TUGAS PELAYANAN (H-3) */}
-                <div className="reveal-from-left rounded-2xl border border-none shadow-[0px_0px_4px_rgba(0,0,0,0.2)] bg-white p-5 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="flex items-start gap-3.5">
-                        <div className="w-11 h-11 rounded-xl bg-[#3A86FF] text-white flex items-center justify-center shrink-0 shadow-md shadow-blue-500/20">
-                            <Megaphone className="w-5 h-5" />
-                        </div>
-                        <div>
-                            <div className="flex flex-wrap items-center gap-2 mb-1">
-                                <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-[#3A86FF] text-white tracking-wide uppercase">
-                                    Pemberitahuan Tugas Pelayanan
-                                </span>
-                                <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                                    H-3 Jelang Ibadah
-                                </span>
+                {/* 0. BANNER PENOLAKAN / PERMINTAAN REVISI SENSUS (FR-10) */}
+                {profile?.verification_status === 'rejected' && (
+                    <div
+                        role="alert"
+                        className="rounded-2xl border border-rose-200 bg-rose-50 p-5 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4"
+                    >
+                        <div className="flex items-start gap-3.5">
+                            <div className="w-11 h-11 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-rose-500/20">
+                                <AlertCircle className="w-5 h-5" />
                             </div>
-                            <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-                                Anda Bertugas sebagai Pemusik / Gitar Utama
-                            </h2>
-                            <p className="text-xs sm:text-sm text-slate-600 mt-1 flex flex-wrap items-center gap-2">
-                                <span>{currentDateFull} • 17:00 WITA</span>
-                                <span className="w-1 h-1 rounded-full bg-slate-300"></span>
-                                <span>Gedung Gereja Toraja Jemaat Batakan</span>
-                                <span className="w-1 h-1 rounded-full bg-slate-300"></span>
-                                <span className="italic font-medium text-[#3A86FF]">Tema: “Dipanggil untuk Bersaksi”</span>
-                            </p>
+                            <div className="space-y-1.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-rose-600 text-white tracking-wide uppercase">
+                                        Sensus Perlu Revisi
+                                    </span>
+                                    <span className="text-xs font-semibold text-rose-700">
+                                        Data sensus Anda ditolak oleh Pengurus BPH
+                                    </span>
+                                </div>
+                                <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                                    Silakan perbaiki data sensus Anda untuk verifikasi ulang
+                                </h2>
+                                <div className="rounded-xl bg-white/90 border border-rose-200 px-3.5 py-2.5 text-xs sm:text-sm text-rose-900">
+                                    <span className="font-bold block text-[11px] uppercase tracking-wider text-rose-600 mb-0.5">
+                                        Catatan Alasan Penolakan:
+                                    </span>
+                                    <p className="leading-relaxed">
+                                        {profile.rejection_note || 'Mohon periksa dan lengkapi kembali data sensus Anda.'}
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="shrink-0">
+                            <Link
+                                href={route('sensus')}
+                                className="inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 hover:bg-rose-700 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-colors whitespace-nowrap"
+                            >
+                                <UserCheck className="w-4 h-4" />
+                                <span>Perbaiki Data Sensus</span>
+                            </Link>
                         </div>
                     </div>
-                    <div className="flex flex-col sm:flex-row items-center gap-2.5 shrink-0">
-                        <div className="w-full sm:w-auto">
-                            <Button
-                                color="primer"
-                                type="button"
-                                className="!py-2.5 !px-4 !text-xs !font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shadow-sm shadow-blue-500/20"
-                            >
-                                <CheckCircle2 className="w-4 h-4" />
-                                <span>Konfirmasi Siap Hadir</span>
-                            </Button>
+                )}
+
+                {/* 1. BANNER PENGINGAT TUGAS PELAYANAN (tampil hanya jika user terdaftar di ibadah mendatang) */}
+                {primaryDuty && primaryDuty.worship_schedule && (() => {
+                    const schedule = primaryDuty.worship_schedule;
+                    const dateMeta = parseScheduleDate(schedule.event_date);
+                    const confirmMeta = getConfirmationMeta(primaryDuty.confirmation_status);
+                    const countdown = getCountdownLabel(schedule.event_date);
+                    const isConfirmed = primaryDuty.confirmation_status === 'confirmed';
+                    const isDeclined = primaryDuty.confirmation_status === 'declined';
+
+                    return (
+                        <div className="rounded-2xl border border-blue-200 bg-white p-5 sm:p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                            <div className="flex items-start gap-3.5">
+                                <div className="w-11 h-11 rounded-xl bg-[#3A86FF] text-white flex items-center justify-center shrink-0 shadow-md shadow-blue-500/20">
+                                    <Megaphone className="w-5 h-5" />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-[#3A86FF] text-white tracking-wide uppercase">
+                                            Pengingat Tugas Pelayanan
+                                        </span>
+                                        <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                            {countdown}
+                                        </span>
+                                        <span
+                                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 ${confirmMeta.badgeClasses}`}
+                                        >
+                                            <span className={`w-1.5 h-1.5 rounded-full ${confirmMeta.dotClass}`} />
+                                            <span>{confirmMeta.label}</span>
+                                        </span>
+                                    </div>
+                                    <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+                                        Anda Bertugas sebagai {getRoleLabel(primaryDuty.role_name)} — {schedule.title}
+                                    </h2>
+                                    <p className="text-xs sm:text-sm text-slate-600 flex flex-wrap items-center gap-2">
+                                        <span>
+                                            {dateMeta.fullDate} • {formatTimeShort(schedule.start_time)} WITA
+                                        </span>
+                                        <span className="w-1 h-1 rounded-full bg-slate-300" />
+                                        <span>{schedule.location}</span>
+                                        {schedule.sector && (
+                                            <>
+                                                <span className="w-1 h-1 rounded-full bg-slate-300" />
+                                                <span className="font-semibold text-[#3A86FF]">{schedule.sector}</span>
+                                            </>
+                                        )}
+                                        {schedule.bible_reading && (
+                                            <>
+                                                <span className="w-1 h-1 rounded-full bg-slate-300" />
+                                                <span className="italic text-slate-600">
+                                                    Bacaan: {schedule.bible_reading}
+                                                </span>
+                                            </>
+                                        )}
+                                    </p>
+                                    {isDeclined && primaryDuty.notes && (
+                                        <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5 mt-1">
+                                            <strong>Alasan Berhalangan:</strong> {primaryDuty.notes}
+                                        </p>
+                                    )}
+                                    {upcomingDuties.length > 1 && (
+                                        <Link
+                                            href={route('member.schedules.index')}
+                                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#3A86FF] hover:underline pt-0.5"
+                                        >
+                                            <span>Lihat +{upcomingDuties.length - 1} tugas mendatang lainnya</span>
+                                            <ChevronRight className="w-3.5 h-3.5" />
+                                        </Link>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+                                <div className="w-full sm:w-auto">
+                                    <Button
+                                        color="primer"
+                                        type="button"
+                                        disabled={confirmingDutyId === primaryDuty.id || isConfirmed}
+                                        onClick={() => handleConfirmDuty(primaryDuty)}
+                                        className={`!py-2.5 !px-4 !text-xs !font-bold flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                                            isConfirmed
+                                                ? '!bg-emerald-600 !opacity-90'
+                                                : 'shadow-sm shadow-blue-500/20'
+                                        }`}
+                                    >
+                                        <CheckCircle2 className="w-4 h-4" />
+                                        <span>
+                                            {confirmingDutyId === primaryDuty.id
+                                                ? 'Menyimpan...'
+                                                : isConfirmed
+                                                ? 'Sudah Siap Hadir'
+                                                : 'Siap Hadir'}
+                                        </span>
+                                    </Button>
+                                </div>
+                                <div className="w-full sm:w-auto">
+                                    <Button
+                                        color="sekunder"
+                                        type="button"
+                                        onClick={() => setDeclineTarget(primaryDuty)}
+                                        className="!py-2.5 !px-4 !text-xs !font-semibold !bg-white hover:!bg-rose-50 flex items-center justify-center gap-1.5 whitespace-nowrap !border-rose-300 !text-rose-700"
+                                    >
+                                        <XCircle className="w-4 h-4 text-rose-600" />
+                                        <span>{isDeclined ? 'Ubah Alasan' : 'Berhalangan'}</span>
+                                    </Button>
+                                </div>
+                            </div>
                         </div>
-                        <div className="w-full sm:w-auto">
-                            <Button
-                                color="sekunder"
-                                type="button"
-                                className="!py-2.5 !px-4 !text-xs !font-semibold !bg-white hover:!bg-slate-50 flex items-center justify-center gap-1.5 whitespace-nowrap !border-slate-300 !text-slate-700"
-                            >
-                                <ArrowLeftRight className="w-4 h-4 text-slate-500" />
-                                <span>Tukar Jadwal</span>
-                            </Button>
-                        </div>
-                    </div>
-                </div>
+                    );
+                })()}
 
                 {/* 2. WELCOME BANNER RINGKAS */}
                 <div className="reveal-on-scroll reveal-delay-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200 bg-white p-5 rounded-xl shadow-[0px_0px_4px_rgba(0,0,0,0.2)]">
@@ -436,12 +599,38 @@ export default function Dashboard(props: IndexProps) {
                                 <CalendarDays className="w-4 h-4" />
                             </div>
                         </div>
-                        <p className="text-lg sm:text-xl font-bold text-slate-900">{currentDateShort}</p>
-                        <p className="text-xs font-semibold text-[#3A86FF] truncate mt-0.5">Pemusik Ibadah Pemuda</p>
-                        <div className="mt-3 pt-2.5 border-t border-slate-100 text-[11px] text-slate-400 flex items-center justify-between">
-                            <span>Pukul 17:00 WITA</span>
-                            <span className="text-[#3A86FF] font-semibold">Gedung Gereja</span>
-                        </div>
+                        {primaryDuty && primaryDuty.worship_schedule ? (
+                            <>
+                                <p className="text-lg sm:text-xl font-bold text-slate-900">
+                                    {parseScheduleDate(primaryDuty.worship_schedule.event_date).shortDate}
+                                </p>
+                                <p className="text-xs font-semibold text-[#3A86FF] truncate mt-0.5">
+                                    {getRoleLabel(primaryDuty.role_name)} • {primaryDuty.worship_schedule.title}
+                                </p>
+                                <div className="mt-3 pt-2.5 border-t border-slate-100 text-[11px] text-slate-400 flex items-center justify-between gap-2">
+                                    <span>Pukul {formatTimeShort(primaryDuty.worship_schedule.start_time)} WITA</span>
+                                    <span className="text-[#3A86FF] font-semibold truncate">
+                                        {primaryDuty.worship_schedule.location}
+                                    </span>
+                                </div>
+                            </>
+                        ) : (
+                            <>
+                                <p className="text-lg sm:text-xl font-bold text-slate-900">Belum Ada Tugas</p>
+                                <p className="text-xs font-medium text-slate-500 truncate mt-0.5">
+                                    Anda belum terjadwal melayani
+                                </p>
+                                <div className="mt-3 pt-2.5 border-t border-slate-100 text-[11px] text-slate-400 flex items-center justify-between">
+                                    <span>Pantau jadwal mingguan</span>
+                                    <Link
+                                        href={route('member.schedules.index')}
+                                        className="text-[#3A86FF] font-semibold hover:underline"
+                                    >
+                                        Lihat Roster
+                                    </Link>
+                                </div>
+                            </>
+                        )}
                     </div>
 
                     {/* Card 2: Tugas Terlaksana */}
@@ -525,7 +714,7 @@ export default function Dashboard(props: IndexProps) {
                                     </p>
                                 </div>
                                 <Link
-                                    href="#jadwal"
+                                    href={route('member.schedules.index')}
                                     className="text-xs font-semibold text-[#3A86FF] hover:underline inline-flex items-center gap-1"
                                 >
                                     <span>Lihat Semua Roster</span>
@@ -535,77 +724,88 @@ export default function Dashboard(props: IndexProps) {
 
                             {/* Schedule Items */}
                             <div className="mt-5 space-y-4">
-                                {/* Item 1: Ibadah Pemuda */}
-                                <div className="reveal-on-scroll reveal-delay-100 p-4 rounded-xl border border-slate-200 bg-blue-50/20 hover:border-blue-300 hover:shadow-xs transition-all duration-200">
-                                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                                        <div className="flex items-center gap-2">
-                                            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#3A86FF] text-white">
-                                                Ibadah Pemuda
-                                            </span>
-                                            <span className="text-xs sm:text-sm font-bold text-slate-900">
-                                                {currentDateFull} • 17:00 WITA
-                                            </span>
-                                        </div>
-                                        <span className="text-xs text-slate-500 flex items-center gap-1">
-                                            <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                                            Gedung Gereja Batakan
-                                        </span>
-                                    </div>
+                                {upcomingSchedules.length > 0 ? (
+                                    upcomingSchedules.map((schedule) => {
+                                        const dateMeta = parseScheduleDate(schedule.event_date);
+                                        const categoryMeta = getCategoryMeta(schedule.category);
+                                        const rosters = schedule.schedule_rosters || [];
 
-                                    {/* Roster Grid */}
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-100 text-xs">
-                                        <div className="bg-white p-2.5 rounded-xl border border-slate-200">
-                                            <span className="text-[11px] text-slate-400 font-semibold block">Liturgis</span>
-                                            <span className="text-slate-800 font-medium truncate block mt-0.5">Debora S.</span>
-                                        </div>
-                                        <div className="bg-white p-2.5 rounded-xl border border-slate-200">
-                                            <span className="text-[11px] text-slate-400 font-semibold block">Penghimpun</span>
-                                            <span className="text-slate-800 font-medium truncate block mt-0.5">Markus P.</span>
-                                        </div>
-                                        <div className="bg-blue-50 p-2.5 rounded-xl border border-blue-200">
-                                            <span className="text-[11px] text-[#3A86FF] font-bold block">Pemusik (Anda)</span>
-                                            <span className="text-[#3A86FF] font-bold truncate block mt-0.5">
-                                                {currentUser?.name || "Samuel Tandilangi'"}
-                                            </span>
-                                        </div>
-                                        <div className="bg-white p-2.5 rounded-xl border border-slate-200">
-                                            <span className="text-[11px] text-slate-400 font-semibold block">Singer</span>
-                                            <span className="text-slate-800 font-medium truncate block mt-0.5">Grace &amp; Ester</span>
-                                        </div>
-                                        <div className="bg-white p-2.5 rounded-xl border border-slate-200">
-                                            <span className="text-[11px] text-slate-400 font-semibold block">Kolektan</span>
-                                            <span className="text-slate-800 font-medium truncate block mt-0.5">Yohanis B.</span>
-                                        </div>
-                                        <div className="bg-white p-2.5 rounded-xl border border-slate-200">
-                                            <span className="text-[11px] text-slate-400 font-semibold block">Multimedia</span>
-                                            <span className="text-slate-800 font-medium truncate block mt-0.5">Tim Media PPGT</span>
-                                        </div>
-                                    </div>
-                                </div>
+                                        return (
+                                            <div
+                                                key={schedule.id}
+                                                className="p-4 rounded-xl border border-slate-200 bg-blue-50/20 hover:border-blue-300 hover:shadow-xs transition-all duration-200"
+                                            >
+                                                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${categoryMeta.classes}`}>
+                                                            {categoryMeta.label}
+                                                        </span>
+                                                        <span className="text-xs sm:text-sm font-bold text-slate-900">
+                                                            {dateMeta.fullDate} • {formatTimeShort(schedule.start_time)} WITA
+                                                        </span>
+                                                    </div>
+                                                    <span className="text-xs text-slate-500 flex items-center gap-1">
+                                                        <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                                                        {schedule.location}
+                                                    </span>
+                                                </div>
 
-                                {/* Item 2: Persekutuan Sektor I */}
-                                <div className="reveal-on-scroll reveal-delay-200 p-4 rounded-xl border border-slate-200 bg-white hover:border-blue-300 hover:shadow-xs transition-all duration-200">
-                                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                                        <div className="flex items-center gap-2">
-                                            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-[#3A86FF] border border-blue-100">
-                                                Persekutuan Sektor I
-                                            </span>
-                                            <span className="text-xs sm:text-sm font-bold text-slate-900">
-                                                Jumat, 21 Maret 2025 • 19:00 WITA
-                                            </span>
-                                        </div>
-                                        <span className="text-xs text-slate-500 flex items-center gap-1">
-                                            <Home className="w-3.5 h-3.5 text-slate-400" />
-                                            Kel. Bpk. Tandilangi'
-                                        </span>
+                                                <p className="text-sm font-bold text-slate-900">{schedule.title}</p>
+
+                                                {rosters.length > 0 ? (
+                                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-100 text-xs">
+                                                        {rosters.map((roster) => {
+                                                            const isMine = roster.user_id === currentUser?.id;
+                                                            const confirmMeta = getConfirmationMeta(roster.confirmation_status);
+                                                            const personName = roster.user?.name || roster.custom_name || 'Belum ditentukan';
+
+                                                            return (
+                                                                <div
+                                                                    key={roster.id}
+                                                                    className={`p-2.5 rounded-xl border ${
+                                                                        isMine
+                                                                            ? 'bg-blue-50 border-blue-200'
+                                                                            : 'bg-white border-slate-200'
+                                                                    }`}
+                                                                >
+                                                                    <div className="flex items-center justify-between gap-1">
+                                                                        <span
+                                                                            className={`text-[11px] font-semibold block ${
+                                                                                isMine ? 'text-[#3A86FF] font-bold' : 'text-slate-400'
+                                                                            }`}
+                                                                        >
+                                                                            {getRoleLabel(roster.role_name)}
+                                                                            {isMine ? ' (Anda)' : ''}
+                                                                        </span>
+                                                                        <span
+                                                                            title={confirmMeta.label}
+                                                                            className={`w-2 h-2 rounded-full shrink-0 ${confirmMeta.dotClass}`}
+                                                                        />
+                                                                    </div>
+                                                                    <span
+                                                                        className={`font-medium truncate block mt-0.5 ${
+                                                                            isMine ? 'text-[#3A86FF] font-bold' : 'text-slate-800'
+                                                                        }`}
+                                                                    >
+                                                                        {personName}
+                                                                    </span>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                ) : (
+                                                    <p className="text-xs text-slate-400 italic mt-2 pt-2 border-t border-slate-100">
+                                                        Petugas roster untuk jadwal ini belum ditetapkan.
+                                                    </p>
+                                                )}
+                                            </div>
+                                        );
+                                    })
+                                ) : (
+                                    <div className="p-6 rounded-xl border border-slate-200 bg-slate-50 text-center text-xs text-slate-500">
+                                        Belum ada jadwal ibadah mendatang yang terdaftar.
                                     </div>
-                                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 mt-2">
-                                        <span className="text-slate-400 font-semibold">Petugas:</span>
-                                        <span className="bg-slate-100 px-2.5 py-0.5 rounded-lg text-slate-700">PF: Pnt. Y. Salu</span>
-                                        <span className="bg-slate-100 px-2.5 py-0.5 rounded-lg text-slate-700">Liturgis: Rina M.</span>
-                                        <span className="bg-slate-100 px-2.5 py-0.5 rounded-lg text-slate-700">Pemusik: Kevin T.</span>
-                                    </div>
-                                </div>
+                                )}
                             </div>
                         </div>
 
@@ -779,6 +979,21 @@ export default function Dashboard(props: IndexProps) {
                         </div>
                     </div>
                 </div>
+            </div>
+
+            <DeclineDutyModal
+                roster={declineTarget}
+                onClose={() => setDeclineTarget(null)}
+                onSuccess={(msg) => showToast(msg)}
+            />
+
+            <div
+                className={`fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 transition-all duration-300 pointer-events-none ${
+                    toast.show ? 'translate-y-0 opacity-100' : 'translate-y-24 opacity-0'
+                }`}
+            >
+                <CheckCircle2 className="w-5 h-5 text-amber-400 shrink-0" />
+                <span className="text-xs sm:text-sm font-medium">{toast.message}</span>
             </div>
         </MemberLayout>
     );
