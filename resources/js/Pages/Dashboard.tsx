@@ -5,6 +5,7 @@ import Button from '@/Components/ui/Button/Button';
 import Input from '@/Components/ui/Input/Input';
 import DeclineDutyModal from '@/Components/DeclineDutyModal';
 import { IUser, PpgtProfile } from '@/types/user';
+import { formatRupiah } from '@/lib/financeHelpers';
 import {
     ScheduleRosterItem,
     WorshipScheduleRecord,
@@ -49,6 +50,13 @@ interface IndexProps {
     count_user: number;
     upcomingDuties?: ScheduleRosterItem[];
     upcomingSchedules?: WorshipScheduleRecord[];
+    financeSummary?: {
+        ending_balance: number;
+        period_label: string;
+        period_income: number;
+        period_expense: number;
+        latest_income_amount: number;
+    };
     stats: {
         lokal_ppgt: number;
         perantau_ppgt: number;
@@ -658,20 +666,30 @@ export default function Dashboard(props: IndexProps) {
                     </div>
 
                     {/* Card 3: Transparansi Kas Pemuda */}
-                    <div className="reveal-on-scroll reveal-delay-300 bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs hover:border-emerald-300 hover:-translate-y-1 hover:shadow-md transition-all duration-300">
+                    <Link
+                        href={route('member.finance.index')}
+                        className="reveal-on-scroll reveal-delay-300 block bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs hover:border-emerald-300 hover:-translate-y-1 hover:shadow-md transition-all duration-300 group"
+                    >
                         <div className="flex items-center justify-between text-slate-400 mb-2">
                             <span className="text-xs font-semibold text-slate-500">Transparansi Kas</span>
                             <div className="w-8 h-8 rounded-lg bg-emerald-50 flex items-center justify-center text-emerald-600">
                                 <Wallet className="w-4 h-4" />
                             </div>
                         </div>
-                        <p className="text-lg sm:text-xl font-bold text-slate-900">Rp 8.450.000</p>
-                        <p className="text-xs text-slate-500 mt-0.5">Saldo Kas Aktif ({currentMonthYear})</p>
+                        <p className="text-lg sm:text-xl font-bold text-slate-900">
+                            {formatRupiah(props.financeSummary?.ending_balance ?? 0)}
+                        </p>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                            Saldo Kas Aktif ({props.financeSummary?.period_label || currentMonthYear})
+                        </p>
                         <div className="mt-3 pt-2.5 border-t border-slate-100 text-[11px] text-[#3A86FF] flex items-center justify-between">
-                            <span className="font-semibold text-emerald-600">+Rp 750.000 warta lalu</span>
-                            <Eye className="w-3.5 h-3.5 text-slate-400 hover:text-[#3A86FF] cursor-pointer" />
+                            <span className="font-semibold text-emerald-600">
+                                +
+                                {formatRupiah(props.financeSummary?.period_income ?? 0)} masuk periode ini
+                            </span>
+                            <Eye className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#3A86FF] transition-colors" />
                         </div>
-                    </div>
+                    </Link>
 
                     {/* Card 4: Sensus Terdata */}
                     <div className="reveal-on-scroll reveal-delay-400 bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs hover:border-blue-300 hover:-translate-y-1 hover:shadow-md transition-all duration-300">
@@ -936,7 +954,7 @@ export default function Dashboard(props: IndexProps) {
 
                                 {/* Shortcut 2: Galeri Kegiatan */}
                                 <Link
-                                    href="#galeri"
+                                    href={route('member.gallery.index')}
                                     className="reveal-on-scroll reveal-delay-200 flex items-center justify-between p-3 rounded-xl border border-slate-200 hover:bg-emerald-50/30 hover:border-emerald-200 hover:-translate-y-0.5 hover:shadow-xs transition-all duration-200 group"
                                 >
                                     <div className="flex items-center gap-3">

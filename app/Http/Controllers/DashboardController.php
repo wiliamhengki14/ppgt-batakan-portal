@@ -6,12 +6,17 @@ use App\Models\PpgtProfile;
 use App\Models\ScheduleRoster;
 use App\Models\User;
 use App\Models\WorshipSchedule;
+use App\Services\FinancialLedgerService;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class DashboardController extends Controller
 {
+    public function __construct(
+        private readonly FinancialLedgerService $ledgerService,
+    ) {}
+
     public function index(): Response
     {
         $user = Auth::user();
@@ -42,12 +47,25 @@ class DashboardController extends Controller
             ->take(3)
             ->get();
 
+        $now = now('Asia/Makassar');
+        $financeSummary = $this->ledgerService->getTransparencySummary(
+            (int) $now->format('n'),
+            (int) $now->format('Y')
+        );
+
         return Inertia::render('Dashboard', [
             'user' => $user,
             'profile' => $user?->profile,
             'count_user' => $count_user,
             'upcomingDuties' => $upcomingDuties,
             'upcomingSchedules' => $upcomingSchedules,
+            'financeSummary' => [
+                'ending_balance' => $financeSummary['ending_balance'],
+                'period_label' => $financeSummary['period_label'],
+                'period_income' => $financeSummary['period_income'],
+                'period_expense' => $financeSummary['period_expense'],
+                'latest_income_amount' => $financeSummary['latest_income_amount'],
+            ],
             'stats' => [
                 'lokal_ppgt' => PpgtProfile::where('residence_type', 'lokal_batakan')->count(),
                 'perantau_ppgt' => PpgtProfile::where('residence_type', 'perantau')->count(),

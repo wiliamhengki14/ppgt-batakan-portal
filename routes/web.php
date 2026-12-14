@@ -2,8 +2,13 @@
 
 use App\Http\Controllers\AdminCensusController;
 use App\Http\Controllers\AdminDashboardController;
+use App\Http\Controllers\AdminFinanceController;
+use App\Http\Controllers\AdminGalleryController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\GalleryMediaController;
 use App\Http\Controllers\MemberDashboardController;
+use App\Http\Controllers\MemberFinanceController;
+use App\Http\Controllers\MemberGalleryController;
 use App\Http\Controllers\MemberScheduleController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\WorshipScheduleController;
@@ -31,6 +36,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/jadwal-ibadah', [MemberScheduleController::class, 'index'])->name('member.schedules.index');
     Route::patch('/roster/{scheduleRoster}/confirm', [MemberScheduleController::class, 'confirm'])->name('member.roster.confirm');
     Route::patch('/roster/{scheduleRoster}/decline', [MemberScheduleController::class, 'decline'])->name('member.roster.decline');
+    Route::get('/galeri', [MemberGalleryController::class, 'index'])->name('member.gallery.index');
+    Route::get('/gallery/media/{photo}', [GalleryMediaController::class, 'showPhoto'])->name('gallery.media.show');
+    Route::get('/galeri/foto/{photo}', [GalleryMediaController::class, 'showPhoto'])->name('gallery.photos.show');
+    Route::get('/galeri/album/{album}/cover', [GalleryMediaController::class, 'showCover'])->name('gallery.albums.cover');
+    Route::get('/transparansi-kas', [MemberFinanceController::class, 'index'])->name('member.finance.index');
 });
 
 Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
@@ -47,6 +57,21 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::post('/jadwal/{worshipSchedule}/fair-shuffle', [WorshipScheduleController::class, 'fairShuffle'])->name('admin.schedules.fair-shuffle');
     Route::patch('/jadwal/{worshipSchedule}/rosters/{scheduleRoster}/reshuffle', [WorshipScheduleController::class, 'reshuffleSlot'])->name('admin.schedules.rosters.reshuffle');
     Route::delete('/jadwal/{worshipSchedule}', [WorshipScheduleController::class, 'destroy'])->name('admin.schedules.destroy');
+
+    Route::get('/galeri', [AdminGalleryController::class, 'index'])->name('admin.gallery.index');
+    Route::post('/galeri', [AdminGalleryController::class, 'store'])->name('admin.gallery.store');
+    Route::put('/galeri/{album}', [AdminGalleryController::class, 'update'])->name('admin.gallery.update');
+    Route::delete('/galeri/{album}', [AdminGalleryController::class, 'destroy'])->name('admin.gallery.destroy');
+    Route::post('/galeri/{album}/photos', [AdminGalleryController::class, 'uploadPhotos'])->name('admin.gallery.photos.store');
+    Route::delete('/galeri/photos/{photo}', [AdminGalleryController::class, 'destroyPhoto'])->name('admin.gallery.photos.destroy');
+
+    Route::get('/keuangan', [AdminFinanceController::class, 'index'])->name('admin.finance.index');
+    Route::get('/keuangan/export/pdf', [AdminFinanceController::class, 'exportPdf'])->name('admin.finance.export.pdf');
+    Route::get('/keuangan/export/excel', [AdminFinanceController::class, 'exportExcel'])->name('admin.finance.export.excel');
+    Route::post('/keuangan', [AdminFinanceController::class, 'store'])->name('admin.finance.store');
+    Route::put('/keuangan/{financialLedger}', [AdminFinanceController::class, 'update'])->name('admin.finance.update');
+    Route::delete('/keuangan/{financialLedger}', [AdminFinanceController::class, 'destroy'])->name('admin.finance.destroy');
+    Route::get('/keuangan/{financialLedger}/receipt', [AdminFinanceController::class, 'showReceipt'])->name('admin.finance.receipt');
 });
 
 require __DIR__.'/auth.php';

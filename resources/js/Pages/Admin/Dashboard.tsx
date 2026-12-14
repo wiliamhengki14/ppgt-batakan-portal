@@ -8,6 +8,7 @@ import {
     getRoleLabel,
     parseScheduleDate,
 } from '@/lib/scheduleHelpers';
+import { formatRupiah } from '@/lib/financeHelpers';
 import {
     Users,
     PieChart,
@@ -77,6 +78,15 @@ interface AdminDashboardProps {
     user?: DashboardStats;
     stats?: DashboardStats;
     nearestSchedule?: WorshipScheduleRecord | null;
+    financeSummary?: {
+        ending_balance: number;
+        total_income: number;
+        total_expense: number;
+        period_label: string;
+        period_income: number;
+        period_expense: number;
+        latest_verified_report_status: string | null;
+    };
     pending_verification?: ProfileItem[];
     pending_verifications?: ProfileItem[];
 }
@@ -905,7 +915,7 @@ export default function AdminDashboard(props: AdminDashboardProps) {
                                     <h3 className="text-base font-bold text-slate-900">Kas PPGT Bulan Berjalan</h3>
                                 </div>
                                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                    Maret 2025
+                                    {props.financeSummary?.period_label || 'Periode Aktif'}
                                 </span>
                             </div>
 
@@ -914,10 +924,12 @@ export default function AdminDashboard(props: AdminDashboardProps) {
                                 <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
                                     Total Saldo Kas Aktif
                                 </div>
-                                <div className="text-2xl font-bold tracking-tight text-white">Rp 8.450.000</div>
+                                <div className="text-2xl font-bold tracking-tight text-white">
+                                    {formatRupiah(props.financeSummary?.ending_balance ?? 0)}
+                                </div>
                                 <div className="text-[11px] text-emerald-400 flex items-center gap-1 pt-1">
                                     <Lock className="size-3.5" />
-                                    <span>Status LPJ Majelis: Siap Diserahkan</span>
+                                    <span>Buku Kas &amp; Nota Terproteksi</span>
                                 </div>
                             </div>
 
@@ -925,24 +937,27 @@ export default function AdminDashboard(props: AdminDashboardProps) {
                             <div className="grid grid-cols-2 gap-3 text-xs">
                                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
                                     <div className="text-slate-400 font-medium">Pemasukan</div>
-                                    <div className="font-bold text-emerald-600 text-sm">+Rp 2.150.000</div>
-                                    <div className="text-[10px] text-slate-400">Kolekte & Donatur</div>
+                                    <div className="font-bold text-emerald-600 text-sm">
+                                        +{formatRupiah(props.financeSummary?.period_income ?? 0)}
+                                    </div>
+                                    <div className="text-[10px] text-slate-400">Periode berjalan</div>
                                 </div>
                                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
                                     <div className="text-slate-400 font-medium">Pengeluaran</div>
-                                    <div className="font-bold text-rose-600 text-sm">-Rp 950.000</div>
-                                    <div className="text-[10px] text-slate-400">Diakonia & Sound</div>
+                                    <div className="font-bold text-rose-600 text-sm">
+                                        -{formatRupiah(props.financeSummary?.period_expense ?? 0)}
+                                    </div>
+                                    <div className="text-[10px] text-slate-400">Periode berjalan</div>
                                 </div>
                             </div>
 
-                            <button
-                                type="button"
-                                onClick={() => alert('Modul buku kas & laporan keuangan LPJ sedang disinkronkan.')}
-                                className="w-full py-2 px-3 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                            <Link
+                                href={route('admin.finance.index')}
+                                className="w-full py-2 px-3 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
                             >
                                 <FileSpreadsheet className="size-4" />
-                                <span>Buka Buku Kas & Laporan LPJ</span>
-                            </button>
+                                <span>Buka Buku Kas &amp; Transaksi</span>
+                            </Link>
                         </div>
 
                         {/* WIDGET 4: Distribusi Minat & Talenta Pemuda */}

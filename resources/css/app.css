@@ -22,3 +22,52 @@ input, button, textarea, select {
 .toraja-pattern {
     background-color: #f8f9ff;
 }
+
+.reveal-on-scroll,
+.reveal-from-left,
+.reveal-from-right {
+    opacity: 0;
+    transform: translateY(25px);
+    transition: opacity 0.5s ease-out, transform 0.5s ease-out;
+    will-change: opacity, transform;
+}
+
+.reveal-on-scroll {
+    transform: translateY(30px);
+}
+
+.reveal-on-scroll.revealed,
+.reveal-from-left.revealed,
+.reveal-from-right.revealed {
+    opacity: 1;
+    transform: translateY(0);
+    transition:
+        opacity 1.2s cubic-bezier(0.16, 1, 0.3, 1),
+        transform 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.reveal-delay-100.revealed {
+    transition-delay: 150ms;
+}
+
+.reveal-delay-200.revealed {
+    transition-delay: 300ms;
+}
+
+.reveal-delay-300.revealed {
+    transition-delay: 450ms;
+}
+
+.reveal-delay-400.revealed {
+    transition-delay: 600ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .reveal-on-scroll,
+    .reveal-from-left,
+    .reveal-from-right {
+        opacity: 1 !important;
+        transform: none !important;
+        transition: none !important;
+    }
+}
