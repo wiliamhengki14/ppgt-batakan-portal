@@ -15,6 +15,7 @@ import {
     X,
     ChevronLeft,
     ChevronRight,
+    Wallet,
 } from 'lucide-react';
 
 export type ActiveMenuKey =
@@ -77,8 +78,14 @@ export default function MemberLayout({
         {
             key: 'galeri' as ActiveMenuKey,
             label: 'Galeri Kegiatan',
-            href: '#galeri',
+            href: route('admin.gallery.index'),
             icon: Images,
+        },
+        {
+            key: 'keuangan' as ActiveMenuKey,
+            label: 'Keuangan & Kas',
+            href: route('admin.finance.index'),
+            icon: Wallet,
         },
         {
             key: 'renungan' as ActiveMenuKey,
