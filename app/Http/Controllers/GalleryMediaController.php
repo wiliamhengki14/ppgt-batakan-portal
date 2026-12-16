@@ -37,16 +37,29 @@ class GalleryMediaController extends Controller
     }
 
     /**
-     * Sajikan sampul album dari private storage hanya untuk pengguna terautentikasi.
+     * Sajikan sampul album dari private storage untuk pengguna terautentikasi.
      */
     public function showCover(ActivityAlbum $album): StreamedResponse
+    {
+        return $this->streamCover($album, false);
+    }
+
+    /**
+     * Sajikan pratinjau sampul album yang diunggah admin secara eksplisit untuk landing page publik (FR-17).
+     */
+    public function showPublicCover(ActivityAlbum $album): StreamedResponse
+    {
+        return $this->streamCover($album, true);
+    }
+
+    private function streamCover(ActivityAlbum $album, bool $isPublic): StreamedResponse
     {
         $disk = Storage::disk(self::PRIVATE_DISK);
 
         abort_unless($album->cover_photo_path && $disk->exists($album->cover_photo_path), 404);
 
         return $disk->response($album->cover_photo_path, null, [
-            'Cache-Control' => 'private, max-age=3600',
+            'Cache-Control' => $isPublic ? 'public, max-age=3600' : 'private, max-age=3600',
         ]);
     }
 }

@@ -1,6 +1,32 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Head, Link } from '@inertiajs/react';
 import ApplicationLogo from '@/Components/ApplicationLogo';
+import {
+  WorshipScheduleRecord,
+  formatTimeShort,
+  getCategoryMeta,
+  parseScheduleDate,
+} from '@/lib/scheduleHelpers';
+
+interface DevotionalPreview {
+  id: number;
+  title: string;
+  bible_verse: string;
+  content: string;
+  preacher_name: string;
+  youtube_url?: string | null;
+  youtube_embed_url?: string | null;
+  published_at?: string | null;
+}
+
+interface GalleryAlbumPreview {
+  id: number;
+  title: string;
+  event_date?: string | null;
+  description?: string | null;
+  activity_photos_count: number;
+  cover_url?: string | null;
+}
 
 interface Props {
   auth?: {
@@ -10,6 +36,22 @@ interface Props {
       email: string;
     };
   };
+  latestDevotional?: DevotionalPreview | null;
+  upcomingSchedules?: WorshipScheduleRecord[];
+  galleryAlbums?: GalleryAlbumPreview[];
+}
+
+interface ActivityItem {
+  id?: number;
+  date: string;
+  description: string;
+  image: string;
+  location: string;
+  title: string;
+  sector?: string;
+  bible_reading?: string | null;
+  categoryLabel?: string;
+  gallery: string[];
 }
 const activities = [
   {
@@ -58,12 +100,32 @@ const activities = [
     ],
   },
 ]
+const DEFAULT_GALLERY_BACKDROPS = [
+  "https://images.unsplash.com/photo-1701590219284-c3cce0148be1?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=80&w=1200",
+  "https://images.unsplash.com/photo-1611087802810-046bb671e644?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=80&w=1200",
+  "https://images.unsplash.com/photo-1663246544754-c9145de13338?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=80&w=1200",
+  "https://images.unsplash.com/photo-1678681438108-252df5ddacd1?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=80&w=1200",
+  "https://images.unsplash.com/photo-1717231855727-06fa2b4c431c?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=80&w=1200",
+  "https://images.unsplash.com/photo-1760637627644-21a07fb5353a?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=80&w=1200",
+];
+
+const DEFAULT_DOCUMENTATION_SLIDES = [
+  { image: DEFAULT_GALLERY_BACKDROPS[0], title: "HUT PPGT", meta: "Dokumentasi PPGT" },
+  { image: DEFAULT_GALLERY_BACKDROPS[1], title: "Ret-ret Pemuda", meta: "Dokumentasi PPGT" },
+  { image: DEFAULT_GALLERY_BACKDROPS[2], title: "Bakti Sosial", meta: "Dokumentasi PPGT" },
+  { image: DEFAULT_GALLERY_BACKDROPS[3], title: "Persekutuan PPGT", meta: "Dokumentasi PPGT" },
+  { image: DEFAULT_GALLERY_BACKDROPS[4], title: "Kebersamaan Anggota", meta: "Dokumentasi PPGT" },
+  { image: DEFAULT_GALLERY_BACKDROPS[5], title: "Rekreasi Bersama", meta: "Dokumentasi PPGT" },
+];
+
 function ActivityDetail({
   activity,
+  isAuthenticated,
   onBack,
 }: {
-  activity: Activity
-  onBack: () => void
+  activity: ActivityItem;
+  isAuthenticated: boolean;
+  onBack: () => void;
   className?: string;
 }) {
   const [activePhoto, setActivePhoto] = useState(0)
@@ -128,19 +190,35 @@ function ActivityDetail({
                 </p>
                 <p className="mt-2 font-bold">{activity.date}</p>
               </div>
-              <div className="p-5">
+              <div className="border-b border-black/10 p-5">
                 <p className="text-xs font-semibold uppercase tracking-wider text-black/45">
                   Lokasi
                 </p>
                 <p className="mt-2 font-bold">{activity.location}</p>
               </div>
+              {activity.sector && (
+                <div className="border-b border-black/10 p-5">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-black/45">
+                    Sektor Pelayanan
+                  </p>
+                  <p className="mt-2 font-bold">{activity.sector}</p>
+                </div>
+              )}
+              {activity.bible_reading && (
+                <div className="p-5">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-black/45">
+                    Bacaan Alkitab
+                  </p>
+                  <p className="mt-2 font-bold">{activity.bible_reading}</p>
+                </div>
+              )}
             </div>
-            <a
+            <Link
               className="mt-5 block rounded-2xl bg-[#3A86FF] px-6 py-4 text-center text-sm font-semibold text-[#fff] shadow-lg shadow-brand/20 transition hover:bg-brand-dark"
-              href="mailto:ppgt.batakan@gmail.com"
+              href={isAuthenticated ? route('member.schedules.index') : route('login')}
             >
-              Konfirmasi Kehadiran
-            </a>
+              {isAuthenticated ? 'Buka Jadwal & Konfirmasi Kehadiran' : 'Masuk untuk Konfirmasi Kehadiran'}
+            </Link>
           </aside>
 
           <article className="reveal-on-scroll reveal-delay-200">
@@ -238,19 +316,60 @@ function ActivityDetail({
     </main>
   )
 }
-type Activity = (typeof activities)[number]
-function ImagePlaceholder({ label }: { label: string }) {
-  return (
-    <div className="placeholder-grid flex min-h-56 items-center justify-center border border-zinc-400 bg-zinc-100 text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">
-      <span className="border border-zinc-400 bg-white px-3 py-2">{label}</span>
-    </div>
-  )
-}
-
-export default function Welcome({ auth }: Props) {
+export default function Welcome({
+  auth,
+  latestDevotional = null,
+  upcomingSchedules = [],
+  galleryAlbums = [],
+}: Props) {
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
   const [isOverHero, setIsOverHero] = useState<boolean>(true);
-  const [aktivitas, setAktivitas] = useState<Activity | null>(null)
+  const [aktivitas, setAktivitas] = useState<ActivityItem | null>(null);
+
+  const isAuthenticated = Boolean(auth?.user);
+
+  const displayedActivities = useMemo<ActivityItem[]>(() => {
+    if (!upcomingSchedules || upcomingSchedules.length === 0) {
+      return activities;
+    }
+
+    return upcomingSchedules.map((schedule, index) => {
+      const dateMeta = parseScheduleDate(schedule.event_date);
+      const timeShort = formatTimeShort(schedule.start_time);
+      const catMeta = getCategoryMeta(schedule.category);
+      const fallbackTemplate = activities[index % activities.length];
+
+      return {
+        id: schedule.id,
+        date: `${dateMeta.shortDate} · ${timeShort} WITA`,
+        title: schedule.title,
+        location: schedule.location,
+        sector: schedule.sector,
+        bible_reading: schedule.bible_reading,
+        categoryLabel: catMeta.label,
+        description:
+          schedule.description ||
+          `Ibadah ${catMeta.label} PPGT Jemaat Batakan (${schedule.sector}) di ${schedule.location}. Mari hadir dan bertumbuh bersama dalam persekutuan.`,
+        image: fallbackTemplate.image,
+        gallery: fallbackTemplate.gallery,
+      };
+    });
+  }, [upcomingSchedules]);
+
+  const documentationSlides = useMemo(() => {
+    if (!galleryAlbums || galleryAlbums.length === 0) {
+      return DEFAULT_DOCUMENTATION_SLIDES;
+    }
+
+    const mapped = galleryAlbums.map((album, idx) => ({
+      image: album.cover_url || DEFAULT_GALLERY_BACKDROPS[idx % DEFAULT_GALLERY_BACKDROPS.length],
+      title: album.title,
+      meta: `${album.activity_photos_count} foto`,
+    }));
+
+    // Cycler 6 slot agar animasi coverflow 24s tetap mulus meskipun jumlah album < 6.
+    return Array.from({ length: 6 }, (_, index) => mapped[index % mapped.length]);
+  }, [galleryAlbums]);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -481,6 +600,7 @@ export default function Welcome({ auth }: Props) {
         {aktivitas ? (
           <ActivityDetail
             activity={aktivitas}
+            isAuthenticated={isAuthenticated}
             onBack={() => {
               setAktivitas(null);
               window.setTimeout(() => {
@@ -530,55 +650,87 @@ export default function Welcome({ auth }: Props) {
           {/* 3. Renungan Harian */}
           <section className="border-b border-zinc-400 bg-white" id="renungan">
             <div className="mx-auto max-w-7xl px-5 py-12 text-left lg:px-8 lg:py-16">
-              <div className="mb-8 reveal-on-scroll">
-                <h2 className="text-3xl font-bold tracking-[-0.03em] sm:text-4xl">
-                  Renungan Harian
-                </h2>
-                <div className="mt-3 h-1 w-20 bg-[#3A86FF]" />
+              <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between reveal-on-scroll">
+                <div>
+                  <h2 className="text-3xl font-bold tracking-[-0.03em] sm:text-4xl">
+                    Renungan Harian
+                  </h2>
+                  <div className="mt-3 h-1 w-20 bg-[#3A86FF]" />
+                </div>
+                <Link
+                  href={isAuthenticated ? route('member.devotionals.index') : route('login')}
+                  className="inline-flex items-center gap-2 self-start rounded-xl border border-[#3A86FF] px-4 py-2 text-xs font-semibold text-[#3A86FF] transition hover:bg-[#3A86FF] hover:text-white sm:self-auto"
+                >
+                  <span>{isAuthenticated ? 'Buka Arsip Renungan Lengkap' : 'Masuk untuk Arsip Renungan'}</span>
+                  <span aria-hidden="true">→</span>
+                </Link>
               </div>
 
-              <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] lg:items-start">
-                <div className="overflow-hidden rounded-2xl border border-zinc-300 bg-zinc-950 shadow-sm items-center h-full reveal-on-scroll reveal-delay-100">
+              <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] lg:items-stretch">
+                <div className="overflow-hidden rounded-2xl border border-zinc-300 bg-zinc-950 shadow-sm aspect-video w-full reveal-on-scroll reveal-delay-100">
                   <iframe
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                     allowFullScreen
-                    className="aspect-video w-full h-full"
+                    className="h-full w-full"
                     referrerPolicy="strict-origin-when-cross-origin"
-                    src="https://www.youtube.com/embed/VfXuTBKDdIU"
-                    title="Renungan Harian Toraya"
+                    src={latestDevotional?.youtube_embed_url || "https://www.youtube.com/embed/VfXuTBKDdIU"}
+                    title={latestDevotional?.title || "Renungan Harian Toraya"}
                   />
                 </div>
 
-                <article className="reveal-on-scroll reveal-delay-200">
-                  <p className="text-sm font-semibold uppercase tracking-[0.12em] text-zinc-500">
-                    Renungan hari ini
-                  </p>
-                  <h3 className="mt-3 text-2xl font-bold leading-tight sm:text-3xl">
-                    Dasar yang Teguh di Dalam Kristus
-                  </h3>
-                  <p className="mt-5 font-semibold leading-7">
-                    1 Korintus 3:11 (TB)
-                  </p>
-                  <p className="mt-2 leading-8 text-zinc-700">
-                    “Karena tidak ada seorang pun yang dapat meletakkan dasar lain
-                    dari pada dasar yang telah diletakkan, yaitu Yesus Kristus.”
-                  </p>
-                  <p className="mt-5 leading-8 text-zinc-700">
-                    Kehidupan yang kuat tidak dibangun hanya di atas keberhasilan,
-                    kemampuan, atau pengakuan manusia. Firman Tuhan mengingatkan
-                    kita bahwa Yesus Kristus adalah satu-satunya dasar yang teguh.
-                    Ketika iman, pelayanan, dan pengharapan kita berdiri di
-                    atas-Nya, kita dimampukan untuk tetap setia menghadapi setiap
-                    musim kehidupan.
-                  </p>
+                <article className="lg:relative lg:min-h-0 reveal-on-scroll reveal-delay-200">
+                  <div className="flex flex-col lg:absolute lg:inset-0">
+                    <div className="shrink-0">
+                      <p className="text-sm font-semibold uppercase tracking-[0.12em] text-zinc-500">
+                        Renungan hari ini
+                      </p>
+                      <h3 className="mt-2 text-2xl font-bold leading-tight sm:text-3xl">
+                        {latestDevotional?.title || "Dasar yang Teguh di Dalam Kristus"}
+                      </h3>
+                      <p className="mt-3 font-semibold leading-6 text-[#3A86FF]">
+                        {latestDevotional?.bible_verse || "1 Korintus 3:11 (TB)"}
+                      </p>
+                    </div>
+
+                    <div className="mt-3 max-h-[300px] min-h-0 flex-1 overflow-y-auto pr-2 leading-8 text-zinc-700 lg:max-h-none">
+                      {latestDevotional ? (
+                        <div className="whitespace-pre-line">
+                          {latestDevotional.content}
+                        </div>
+                      ) : (
+                        <>
+                          <p className="leading-8 text-zinc-700">
+                            “Karena tidak ada seorang pun yang dapat meletakkan dasar lain
+                            dari pada dasar yang telah diletakkan, yaitu Yesus Kristus.”
+                          </p>
+                          <p className="mt-4 leading-8 text-zinc-700">
+                            Kehidupan yang kuat tidak dibangun hanya di atas keberhasilan,
+                            kemampuan, atau pengakuan manusia. Firman Tuhan mengingatkan
+                            kita bahwa Yesus Kristus adalah satu-satunya dasar yang teguh.
+                            Ketika iman, pelayanan, dan pengharapan kita berdiri di
+                            atas-Nya, kita dimampukan untuk tetap setia menghadapi setiap
+                            musim kehidupan.
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  </div>
                 </article>
               </div>
 
-              <div className="mt-10 border-y border-zinc-300 py-5 text-sm text-zinc-500 reveal-on-scroll reveal-delay-300">
-                Penulis:{" "}
-                <span className="font-semibold text-zinc-800">
-                  Tim Renungan Harian PPGT Jemaat Batakan
-                </span>
+              <div className="mt-10 border-y border-zinc-300 py-5 text-sm text-zinc-500 reveal-on-scroll reveal-delay-300 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  Penulis:{" "}
+                  <span className="font-semibold text-zinc-800">
+                    {latestDevotional?.preacher_name || "Tim Renungan Harian PPGT Jemaat Batakan"}
+                  </span>
+                </div>
+                <Link
+                  href={isAuthenticated ? route('member.devotionals.index') : route('login')}
+                  className="text-xs font-semibold text-[#3A86FF] hover:underline"
+                >
+                  Baca renungan sebelumnya →
+                </Link>
               </div>
             </div>
           </section>
@@ -586,23 +738,32 @@ export default function Welcome({ auth }: Props) {
           {/* 4. Agenda & Kegiatan PPGT */}
           <section className="border-b border-zinc-400 bg-[#4BB8FA]" id="kegiatan">
             <div className="mx-auto max-w-7xl px-5 py-16 lg:px-8 lg:py-24">
-              <div className="mb-10 reveal-on-scroll">
-                <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-[#fff]">
-                  Agenda terdekat
-                </p>
-                <h2 className="text-4xl font-bold text-white tracking-[-0.03em] sm:text-5xl">
-                  Kegiatan PPGT
-                </h2>
-                <div className="mt-4 h-1 w-20 bg-[#3A86FF]" />
+              <div className="mb-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between reveal-on-scroll">
+                <div>
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-[0.18em] text-[#fff]">
+                    Agenda terdekat
+                  </p>
+                  <h2 className="text-4xl font-bold text-white tracking-[-0.03em] sm:text-5xl">
+                    Jadwal Ibadah &amp; Kegiatan
+                  </h2>
+                  <div className="mt-4 h-1 w-20 bg-[#3A86FF]" />
+                </div>
+                <Link
+                  href={isAuthenticated ? route('member.schedules.index') : route('login')}
+                  className="inline-flex items-center gap-2 self-start rounded-2xl bg-white px-5 py-3 text-xs font-bold text-[#3A86FF] shadow-sm transition hover:bg-[#3A86FF] hover:text-white sm:self-auto"
+                >
+                  <span>{isAuthenticated ? 'Lihat Semua Jadwal & Roster' : 'Masuk untuk Lihat Roster Pelayan'}</span>
+                  <span aria-hidden="true">→</span>
+                </Link>
               </div>
 
               <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-                {activities.map((activity, index) => (
+                {displayedActivities.map((activity, index) => (
                   <article
                     className={`group flex h-full flex-col overflow-hidden rounded-2xl shadow-[0px_0px_4px_rgba(0,0,0,0.2)] bg-white transition duration-300 hover:-translate-y-1 hover:shadow-lg reveal-on-scroll ${
                       index === 0 ? 'reveal-delay-100' : index === 1 ? 'reveal-delay-200' : 'reveal-delay-300'
                     }`}
-                    key={activity.title}
+                    key={activity.id ? `schedule-${activity.id}` : activity.title}
                   >
                     <div className="aspect-[4/3] overflow-hidden bg-zinc-200">
                       <img
@@ -612,22 +773,35 @@ export default function Welcome({ auth }: Props) {
                       />
                     </div>
                     <div className="flex flex-1 flex-col p-6">
-                      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-zinc-500">
-                        {activity.date}
-                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-zinc-500">
+                          {activity.date}
+                        </p>
+                        {activity.categoryLabel && (
+                          <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-[#3A86FF]">
+                            {activity.categoryLabel}
+                          </span>
+                        )}
+                      </div>
                       <h3 className="mt-3 text-xl font-bold leading-snug">
                         {activity.title}
                       </h3>
+                      <p className="mt-1.5 text-xs text-zinc-500">
+                        {activity.location}
+                        {activity.sector ? ` · ${activity.sector}` : ''}
+                      </p>
                       <button
-                        className="mt-7 inline-flex w-full items-center justify-center rounded-2xl border border-[#3A86FF] px-5 py-3 text-sm font-semibold transition hover:bg-[#3A86FF] hover:text-white"
+                        className="mt-auto pt-5 inline-flex w-full items-center justify-center"
                         onClick={() => {
-                          setAktivitas(activity)
-                          setIsOverHero(false)
-                          window.scroll({behavior: 'smooth', top: 0})
+                          setAktivitas(activity);
+                          setIsOverHero(false);
+                          window.scroll({ behavior: 'smooth', top: 0 });
                         }}
                         type='button'
                       >
-                        Detail Acara
+                        <span className="w-full rounded-2xl border border-[#3A86FF] px-5 py-3 text-sm font-semibold transition hover:bg-[#3A86FF] hover:text-white">
+                          Detail Acara
+                        </span>
                       </button>
                     </div>
                   </article>
@@ -708,41 +882,10 @@ export default function Welcome({ auth }: Props) {
               </div>
 
               <div className="documentation-coverflow relative isolate flex h-[260px] items-center justify-center overflow-hidden sm:h-[380px] lg:h-[440px] reveal-on-scroll reveal-delay-100">
-                {[
-                  {
-                    image:
-                      "https://images.unsplash.com/photo-1701590219284-c3cce0148be1?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=80&w=1200",
-                    title: "HUT PPGT",
-                  },
-                  {
-                    image:
-                      "https://images.unsplash.com/photo-1611087802810-046bb671e644?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=80&w=1200",
-                    title: "Ret-ret Pemuda",
-                  },
-                  {
-                    image:
-                      "https://images.unsplash.com/photo-1663246544754-c9145de13338?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=80&w=1200",
-                    title: "Bakti Sosial",
-                  },
-                  {
-                    image:
-                      "https://images.unsplash.com/photo-1678681438108-252df5ddacd1?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=80&w=1200",
-                    title: "Persekutuan PPGT",
-                  },
-                  {
-                    image:
-                      "https://images.unsplash.com/photo-1717231855727-06fa2b4c431c?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=80&w=1200",
-                    title: "Kebersamaan Anggota",
-                  },
-                  {
-                    image:
-                      "https://images.unsplash.com/photo-1760637627644-21a07fb5353a?crop=entropy&cs=tinysrgb&fit=crop&fm=jpg&q=80&w=1200",
-                    title: "Rekreasi Bersama",
-                  },
-                ].map((photo, index) => (
+                {documentationSlides.map((photo, index) => (
                   <figure
                     className="documentation-slide group absolute left-1/2 top-1/2 aspect-[16/10] w-[86%] origin-center overflow-hidden rounded-2xl bg-zinc-200 shadow-xl sm:w-[68%] lg:w-[56%]"
-                    key={photo.title}
+                    key={`${photo.title}-${index}`}
                     style={{
                       animationDelay: `${((6 - index) % 6) * -4}s`,
                     }}
@@ -753,8 +896,9 @@ export default function Welcome({ auth }: Props) {
                       src={photo.image}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/5 to-transparent transition duration-300 group-hover:from-black/90" />
-                    <figcaption className="absolute inset-x-0 bottom-0 translate-y-1 p-4 text-sm font-bold text-white transition duration-300 group-hover:translate-y-0 sm:p-5 sm:text-lg">
-                      {photo.title}
+                    <figcaption className="absolute inset-x-0 bottom-0 translate-y-1 p-4 text-white transition duration-300 group-hover:translate-y-0 sm:p-5">
+                      <div className="text-sm font-bold sm:text-lg">{photo.title}</div>
+                      <div className="text-xs font-medium text-white/80">{photo.meta}</div>
                     </figcaption>
                   </figure>
                 ))}
@@ -774,15 +918,17 @@ export default function Welcome({ auth }: Props) {
                   <div>
                     <h3 className="font-bold">Galeri khusus anggota</h3>
                     <p className="mt-1 leading-7 text-zinc-600">
-                      Ingin melihat &amp; mengunduh ratusan foto dokumentasi
-                      lainnya? Silakan login terlebih dahulu sebagai anggota PPGT.
+                      {isAuthenticated
+                        ? 'Akses penuh seluruh album dokumentasi kegiatan PPGT Jemaat Batakan dan unduh foto resolusi penuh.'
+                        : 'Ingin melihat & mengunduh ratusan foto dokumentasi lainnya? Silakan login terlebih dahulu sebagai anggota PPGT.'}
                     </p>
                   </div>
                 </div>
-                <Link className="shrink-0 rounded-2xl bg-[#3A86FF] px-6 py-4 text-center text-sm font-semibold text-white transition hover:bg-zinc-700"
-                  href={route('login')}
+                <Link
+                  className="shrink-0 rounded-2xl bg-[#3A86FF] px-6 py-4 text-center text-sm font-semibold text-white transition hover:bg-zinc-700"
+                  href={isAuthenticated ? route('member.gallery.index') : route('login')}
                 >
-                  Buka Galeri Lengkap (Login)
+                  {isAuthenticated ? 'Buka Galeri Lengkap' : 'Buka Galeri Lengkap (Login)'}
                 </Link>
               </div>
             </div>
