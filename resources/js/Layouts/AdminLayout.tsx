@@ -23,7 +23,8 @@ export type ActiveMenuKey =
     | 'sensus'
     | 'jadwal'
     | 'galeri'
-    | 'keuangan';
+    | 'keuangan'
+    | 'renungan';
 
 interface AdminLayoutProps extends PropsWithChildren {
     activeMenu?: ActiveMenuKey;
@@ -90,7 +91,7 @@ export default function MemberLayout({
         {
             key: 'renungan' as ActiveMenuKey,
             label: 'Renungan Harian',
-            href: '#renungan',
+            href: route('admin.devotionals.index'),
             icon: BookOpen,
         },
     ];

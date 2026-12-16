@@ -5,25 +5,19 @@ use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\AdminFinanceController;
 use App\Http\Controllers\AdminGalleryController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DevotionalController;
 use App\Http\Controllers\GalleryMediaController;
 use App\Http\Controllers\MemberDashboardController;
 use App\Http\Controllers\MemberFinanceController;
 use App\Http\Controllers\MemberGalleryController;
 use App\Http\Controllers\MemberScheduleController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\WelcomeController;
 use App\Http\Controllers\WorshipScheduleController;
-use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
-use Inertia\Inertia;
 
-Route::get('/', function () {
-    return Inertia::render('Welcome', [
-        'canLogin' => Route::has('login'),
-        'canRegister' => Route::has('register'),
-        'laravelVersion' => Application::VERSION,
-        'phpVersion' => PHP_VERSION,
-    ]);
-})->name('welcome');
+Route::get('/', [WelcomeController::class, 'index'])->name('welcome');
+Route::get('/galeri/sampul/{album}', [GalleryMediaController::class, 'showPublicCover'])->name('gallery.albums.public-cover');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -41,6 +35,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/galeri/foto/{photo}', [GalleryMediaController::class, 'showPhoto'])->name('gallery.photos.show');
     Route::get('/galeri/album/{album}/cover', [GalleryMediaController::class, 'showCover'])->name('gallery.albums.cover');
     Route::get('/transparansi-kas', [MemberFinanceController::class, 'index'])->name('member.finance.index');
+    Route::get('/renungan', [DevotionalController::class, 'memberIndex'])->name('member.devotionals.index');
 });
 
 Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
@@ -72,6 +67,12 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
     Route::put('/keuangan/{financialLedger}', [AdminFinanceController::class, 'update'])->name('admin.finance.update');
     Route::delete('/keuangan/{financialLedger}', [AdminFinanceController::class, 'destroy'])->name('admin.finance.destroy');
     Route::get('/keuangan/{financialLedger}/receipt', [AdminFinanceController::class, 'showReceipt'])->name('admin.finance.receipt');
+
+    Route::get('/renungan', [DevotionalController::class, 'index'])->name('admin.devotionals.index');
+    Route::post('/renungan', [DevotionalController::class, 'store'])->name('admin.devotionals.store');
+    Route::post('/renungan/ai-draft', [DevotionalController::class, 'generateDraft'])->name('admin.devotionals.ai-draft');
+    Route::put('/renungan/{devotional}', [DevotionalController::class, 'update'])->name('admin.devotionals.update');
+    Route::delete('/renungan/{devotional}', [DevotionalController::class, 'destroy'])->name('admin.devotionals.destroy');
 });
 
 require __DIR__.'/auth.php';

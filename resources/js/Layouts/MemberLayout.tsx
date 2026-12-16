@@ -93,7 +93,7 @@ export default function MemberLayout({
         {
             key: 'renungan' as ActiveMenuKey,
             label: 'Renungan Harian',
-            href: '#renungan',
+            href: route('member.devotionals.index'),
             icon: BookOpen,
         },
         {

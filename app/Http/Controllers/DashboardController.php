@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Devotional;
 use App\Models\PpgtProfile;
 use App\Models\ScheduleRoster;
 use App\Models\User;
@@ -53,12 +54,19 @@ class DashboardController extends Controller
             (int) $now->format('Y')
         );
 
+        $latestDevotional = Devotional::query()
+            ->published()
+            ->orderByDesc('published_at')
+            ->latest('id')
+            ->first();
+
         return Inertia::render('Dashboard', [
             'user' => $user,
             'profile' => $user?->profile,
             'count_user' => $count_user,
             'upcomingDuties' => $upcomingDuties,
             'upcomingSchedules' => $upcomingSchedules,
+            'latestDevotional' => $latestDevotional,
             'financeSummary' => [
                 'ending_balance' => $financeSummary['ending_balance'],
                 'period_label' => $financeSummary['period_label'],

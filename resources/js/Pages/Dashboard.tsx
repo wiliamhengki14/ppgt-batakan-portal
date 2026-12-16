@@ -50,6 +50,15 @@ interface IndexProps {
     count_user: number;
     upcomingDuties?: ScheduleRosterItem[];
     upcomingSchedules?: WorshipScheduleRecord[];
+    latestDevotional?: {
+        id: number;
+        title: string;
+        bible_verse: string;
+        content: string;
+        preacher_name: string;
+        youtube_url?: string | null;
+        published_at?: string | null;
+    } | null;
     financeSummary?: {
         ending_balance: number;
         period_label: string;
@@ -893,34 +902,49 @@ export default function Dashboard(props: IndexProps) {
                                         Ayat Emas Hari Ini
                                     </h3>
                                 </div>
-                                <span className="text-[11px] bg-blue-50 text-[#3A86FF] px-2.5 py-0.5 rounded-full font-bold border border-blue-100">
-                                    1 Korintus 3:11
+                                <span className="text-[11px] bg-blue-50 text-[#3A86FF] px-2.5 py-0.5 rounded-full font-bold border border-blue-100 truncate max-w-[160px]">
+                                    {props.latestDevotional?.bible_verse || '1 Korintus 3:11'}
                                 </span>
                             </div>
                             <blockquote className="text-sm italic text-slate-800 leading-relaxed border-l-4 border-[#3A86FF] pl-4 py-2 bg-blue-50/40 rounded-r-xl">
-                                “Karena tidak ada seorang pun yang dapat meletakkan dasar lain dari pada dasar yang telah diletakkan, yaitu Yesus Kristus.”
+                                {props.latestDevotional
+                                    ? props.latestDevotional.title
+                                    : '“Karena tidak ada seorang pun yang dapat meletakkan dasar lain dari pada dasar yang telah diletakkan, yaitu Yesus Kristus.”'}
                             </blockquote>
                             <div className="mt-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
                                 <p className="text-xs text-[#3A86FF] font-bold mb-1">Renungan Hari Ini:</p>
-                                <p className="text-xs text-slate-600 leading-relaxed">
-                                    Fondasi persekutuan pemuda Batakan berakar teguh di dalam Kristus di tengah dinamika zaman dan perantauan.
+                                <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                                    {props.latestDevotional?.content ||
+                                        'Fondasi persekutuan pemuda Batakan berakar teguh di dalam Kristus di tengah dinamika zaman dan perantauan.'}
                                 </p>
                             </div>
                             <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
-                                <a
-                                    className="inline-flex items-center gap-1.5 text-xs text-[#3A86FF] hover:underline font-semibold"
-                                    href="#youtube"
-                                >
-                                    <Video className="w-4 h-4" />
-                                    <span>YouTube Renungan</span>
-                                </a>
-                                <a
+                                {props.latestDevotional?.youtube_url ? (
+                                    <a
+                                        className="inline-flex items-center gap-1.5 text-xs text-[#3A86FF] hover:underline font-semibold"
+                                        href={props.latestDevotional.youtube_url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                    >
+                                        <Video className="w-4 h-4" />
+                                        <span>YouTube Renungan</span>
+                                    </a>
+                                ) : (
+                                    <Link
+                                        className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-[#3A86FF] font-semibold"
+                                        href={route('member.devotionals.index')}
+                                    >
+                                        <BookOpen className="w-4 h-4" />
+                                        <span>Arsip Renungan</span>
+                                    </Link>
+                                )}
+                                <Link
                                     className="inline-flex items-center gap-1 text-xs text-[#3A86FF] font-semibold hover:underline"
-                                    href="#renungan"
+                                    href={route('member.devotionals.index')}
                                 >
                                     <span>Renungan Lengkap</span>
                                     <ArrowRight className="w-3.5 h-3.5" />
-                                </a>
+                                </Link>
                             </div>
                         </div>
 
